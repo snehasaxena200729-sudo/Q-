@@ -62,7 +62,7 @@ make bench           # full benchmark -> results/ (1,000 to 1,000,000 people; 20
 make bench-quick     # smaller benchmark (up to 100,000 people, 1 repetition; a few minutes)
 make report          # results/report_<stamp>.md from the newest benchmark
 make plots           # results/plots_<stamp>/*.png
-make wasm            # rebuild web/qengine.js (needs Emscripten's em++)
+make wasm            # rebuild web/qengine.js and copy the page to ../public/qengine/web (needs em++)
 ```
 
 `results/` holds one quick run (`make bench-quick`) made on a Linux x86-64 cloud
@@ -72,7 +72,8 @@ is described in `results/machine_<stamp>.txt`.
 ## Presentation page
 
 Start the website (`npm install && node server.js` in the repository root) and
-open <http://localhost:3000/qengine/web/index.html>. The page runs the same C++
+open <http://localhost:3000/qengine/web/index.html>. The website serves the copy in
+`../public/qengine/web/`, which `make wasm` keeps up to date. The page runs the same C++
 engine in the browser: a live queue on any backend and policy, a position-query
 race between the structures, and the FAIR vs STRICT starvation demo.
 

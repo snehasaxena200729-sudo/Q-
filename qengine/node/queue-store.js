@@ -10,8 +10,6 @@
 // If the WebAssembly engine cannot be loaded, it falls back to a plain array so
 // the website keeps working exactly as before.
 
-const path = require("path");
-
 const MAX_TOKENS = 1 << 20;           // tokens per engine; the engine is rebuilt (compacted) when they run out
 const DEFAULT_SERVICE_SECONDS = 300;  // only used by the engine's own estimates; the website keeps its own
 
@@ -121,7 +119,7 @@ class ArrayQueueStore {
 // Resolves to a ready store; never rejects.
 async function createQueueStore() {
     try {
-        const createQEngine = require(path.join(__dirname, "..", "web", "qengine.js"));
+        const createQEngine = require("../web/qengine.js");  // a literal path, so Vercel bundles the file
         const Module = await createQEngine();
         return new EngineQueueStore(Module);
     } catch (error) {

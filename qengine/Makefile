@@ -69,6 +69,8 @@ web/qengine.js: web/bindings.cpp $(LIB_SRC) $(HEADERS)
 	em++ -std=c++17 -O2 -fexceptions $(INCLUDES) web/bindings.cpp $(LIB_SRC) -lembind \
 	  -sMODULARIZE=1 -sEXPORT_NAME=createQEngine -sENVIRONMENT=web,node -sALLOW_MEMORY_GROWTH=1 \
 	  -sSINGLE_FILE=1 -o web/qengine.js
+	mkdir -p ../public/qengine/web
+	cp web/qengine.js web/index.html ../public/qengine/web/  # the copy the website serves
 
 clean:
 	rm -rf $(BUILD)

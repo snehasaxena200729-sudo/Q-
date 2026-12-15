@@ -30,19 +30,36 @@ function saveHistory(event) {
 
     queueHistory.push(record);
 
-    fs.writeFileSync(
-        historyFile,
-        JSON.stringify(queueHistory, null, 2)
-    );
+    // On Vercel the project files are read-only, so the history is kept in
+    // memory there instead of failing the request.
+    try {
+        fs.writeFileSync(
+            historyFile,
+            JSON.stringify(queueHistory, null, 2)
+        );
+    } catch (error) {
+        console.error("Could not save queue history:", error.message);
+    }
 }
 
 app.use(express.json());
-app.use(express.static(__dirname));
+// The web pages live in public/ (Vercel serves that folder from its CDN; locally Express serves it).
+app.use(express.static(path.join(__dirname, "public")));
 
 // Queue data. The waiting line lives in the QEngine C++ engine (Fenwick tree,
 // FIFO), loaded through WebAssembly; see qengine/node/queue-store.js.
-// It is set before the server starts listening.
+// Requests wait until it has loaded (this matters on Vercel, where the app is
+// exported instead of listening on a port).
 let queue = null;
+const queueReady = createQueueStore().then(store => {
+    queue = store;
+    console.log(`Queue storage: ${queue.kind}`);
+});
+
+app.use((req, res, next) => {
+    if (queue) return next();
+    queueReady.then(() => next(), next);
+});
 let nextId = 1;
 let isPaused = false;
 let isClosed = false;
@@ -449,12 +466,14 @@ app.get("/api/queue/details", (req, res) => {
 
 
 
-// Start server once the queue engine is ready
-createQueueStore().then(store => {
-    queue = store;
-    console.log(`Queue storage: ${queue.kind}`);
-
-    app.listen(PORT, () => {
-        console.log(`Q backend is running at http://localhost:${PORT}`);
+// Start the server locally once the queue engine is ready. On Vercel the
+// exported app is run as a function instead, so there is no app.listen.
+if (!process.env.VERCEL) {
+    queueReady.then(() => {
+        app.listen(PORT, () => {
+            console.log(`Q backend is running at http://localhost:${PORT}`);
+        });
     });
-});
+}
+
+module.exports = app;

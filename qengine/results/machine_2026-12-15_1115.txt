@@ -1,0 +1,11 @@
+date: 2026-12-15_1115
+host: Linux 6.18.44-fc-v1782 x86_64
+cpu: Intel(R) Xeon(R) Processor @ 2.30GHz
+cores: 4
+compiler: gcc 13.3.0
+flags: -O2
+seed: 20261106
+reps: 1
+warmup: 5000
+timed: 50000
+limit_s: 5

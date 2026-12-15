@@ -1,0 +1,30 @@
+# QEngine scripted demonstration (fenwick backend, FAIR policy)
+# Three normal users join, then a priority-3 user.
+join 101
+join 102
+join 103
+join 104 3
+show
+# Token 2 asks to be told whenever it moves.
+watch 2
+pos 2
+# A user who is already waiting is refused.
+join 102
+wait 2
+serve
+wait 3
+serve
+cancel 3
+pos 3
+wait 4
+serve
+join 105
+join 106 1
+show
+stats
+# A second counter opens; where should a newcomer go?
+queue counter-2 hash_dll FAIR
+join 201
+use main
+recommend
+quit

@@ -2,6 +2,7 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
+const { createQueueStore } = require("./qengine/node/queue-store");
 
 const app = express();
 const PORT = 3000;
@@ -38,8 +39,10 @@ function saveHistory(event) {
 app.use(express.json());
 app.use(express.static(__dirname));
 
-// Temporary queue data
-let queue = [];
+// Queue data. The waiting line lives in the QEngine C++ engine (Fenwick tree,
+// FIFO), loaded through WebAssembly; see qengine/node/queue-store.js.
+// It is set before the server starts listening.
+let queue = null;
 let nextId = 1;
 let isPaused = false;
 let isClosed = false;
@@ -84,7 +87,7 @@ app.get("/", (req, res) => {
 // API 1: Get everyone in the queue
 
 app.get("/api/queue", (req, res) => {
-    const updatedQueue = queue.map((person, index) => ({
+    const updatedQueue = queue.toArray().map((person, index) => ({
         ...person,
         position: index + 1,
         peopleAhead: index,
@@ -98,7 +101,7 @@ app.get("/api/queue", (req, res) => {
 app.get("/api/queue/summary", (req, res) => {
     res.json({
         totalPeople: queue.length,
-        waitingPeople: queue.filter(
+        waitingPeople: queue.toArray().filter(
             person => person.status === "waiting"
         ).length,
         averageServiceTime: Math.round(
@@ -112,9 +115,7 @@ app.get("/api/queue/summary", (req, res) => {
 app.get("/api/queue/prediction/:personId", (req, res) => {
     const personId = Number(req.params.personId);
 
-    const index = queue.findIndex(
-        person => person.id === personId
-    );
+    const index = queue.indexOfId(personId);
 
     if (index === -1) {
         return res.status(404).json({
@@ -268,7 +269,7 @@ app.post("/api/queue/next", (req, res) => {
     }
 
    
-const servedPerson = queue[0];
+const servedPerson = queue.first();
 
 
 // Record how long the service took
@@ -313,7 +314,7 @@ currentServiceStartedAt =
 
 // Record when the next customer's service starts
 if (queue.length > 0) {
-    const nextPerson = queue[0];
+    const nextPerson = queue.first();
 
     if (nextPerson.joinedAt) {
         const actualWait =
@@ -332,7 +333,7 @@ if (queue.length > 0) {
     res.json({
         message: servedPerson.name + " has been served!",
         person: servedPerson,
-        queue: queue
+        queue: queue.toArray()
     });
 });
 
@@ -356,27 +357,25 @@ app.post("/api/queue/skip", (req, res) => {
     res.json({
         message: skippedPerson.name + " moved to the end of the queue!",
         person: skippedPerson,
-        queue: queue
+        queue: queue.toArray()
     });
 });
 
 app.delete("/api/queue/:id", (req, res) => {
     const id = Number(req.params.id);
 
-    const index = queue.findIndex(person => person.id === id);
+    const removedPerson = queue.removeById(id);
 
-    if (index === -1) {
+    if (removedPerson === undefined) {
         return res.status(404).json({
             message: "Person not found in the queue!"
         });
     }
 
-    const removedPerson = queue.splice(index, 1);
-
     res.json({
-        message: removedPerson[0].name + " has been removed!",
-        person: removedPerson[0],
-        queue: queue
+        message: removedPerson.name + " has been removed!",
+        person: removedPerson,
+        queue: queue.toArray()
     });
 });
 
@@ -434,7 +433,7 @@ app.get("/api/queue/status", (req, res) => {
 
 
 app.get("/api/queue/details", (req, res) => {
-    const queueDetails = queue.map((person, index) => ({
+    const queueDetails = queue.toArray().map((person, index) => ({
         ...person,
         position: index + 1,
         estimatedWait: getEstimatedWait(index)
@@ -450,7 +449,12 @@ app.get("/api/queue/details", (req, res) => {
 
 
 
-// Start server
-app.listen(PORT, () => {
-    console.log(`Q backend is running at http://localhost:${PORT}`);
+// Start server once the queue engine is ready
+createQueueStore().then(store => {
+    queue = store;
+    console.log(`Queue storage: ${queue.kind}`);
+
+    app.listen(PORT, () => {
+        console.log(`Q backend is running at http://localhost:${PORT}`);
+    });
 });
